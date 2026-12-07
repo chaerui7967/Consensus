@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Consensus</title>
+<script>try{const t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('consensus.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <button class="btn sm only-narrow" id="sidebtn" aria-label="대화 목록">☰</button>
+    <div class="logo"><i>✓</i>Consensus</div>
+    <div class="chips" id="chips"><span>CLI 확인 중…</span></div>
+    <div class="seg3" id="theme" role="group" aria-label="테마">
+      <button data-theme-set="auto" aria-pressed="true">자동</button><button data-theme-set="light" aria-pressed="false">라이트</button><button data-theme-set="dark" aria-pressed="false">다크</button>
+    </div>
+    <button class="btn sm" id="setbtn">⚙ 모델 설정</button>
+    <div class="usage" id="usage" hidden></div>
+  </header>
+  <nav class="tabs" role="tablist">
+    <button role="tab" id="tab-chat" aria-selected="true">메인 대화</button>
+    <button role="tab" id="tab-rev" aria-selected="false">검수판 <span id="tabn"></span></button>
+  </nav>
+  <div class="main" id="main" data-v="chat">
+    <aside class="side" id="side">
+      <button class="new" id="newbtn">+ 새 대화</button>
+      <h3>최근 대화</h3>
+      <div id="slist"></div>
+    </aside>
+    <section class="chat" id="chat">
+      <div class="thread" id="thread"></div>
+      <div class="comp">
+        <div class="cbar">
+          <label for="mm">메인 모델</label><select class="sel" id="mm"></select>
+          <span id="mew" class="row"><label for="me">노력</label><select class="sel" id="me"><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></span>
+        </div>
+        <div class="cbar" id="files"></div>
+        <form id="form"><label class="btn sm" for="fi" style="flex:none" title="자료 첨부 (끌어다 놓아도 됩니다)">+ 자료</label><input type="file" id="fi" multiple hidden><textarea id="q" rows="1" placeholder="메시지 보내기 (Enter 전송, Shift+Enter 줄바꿈)"></textarea><button class="btn pri" type="submit" id="sendbtn">보내기</button></form>
+        <div class="cmd" id="cmd"></div>
+      </div>
+      <div class="drop" id="drop">여기에 놓으면 이 대화의 자료로 올라갑니다</div>
+    </section>
+    <section class="rev" id="rev"></section>
+  </div>
+</div>
+<div id="dlg"></div>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>

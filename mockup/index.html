@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Consensus 목업</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.css">
+<style>
+/* VOICE work: 실제로 출시된 듯한 개발자용 채팅 도구
+   IDEA 약국 처방전과 검수 도장: 왼쪽은 처방(Claude CLI 답변), 오른쪽은 약사 검수(agy·codex 등 다른 CLI)
+   PICTURE 오른쪽 검수판의 문장×검수자 판정 격자와 검수자별 카드, 왼쪽 문장에 그대로 표시됨
+   COLOUR 흰 바탕, 먹색 글자, 에메랄드=동의, 노랑=보완, 핑크/빨강=오류, 검수판은 연한 핑크 면
+   TYPE Pretendard 800 + Pretendard, 명령어는 고정폭
+   LAYOUT 넓은 화면: 대화목록 | 대화 | 검수판. 720px: 대화 | 검수판. 폰: 상단 탭으로 대화/검수 전환 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1311);--side:light-dark(#f5f6f5,#121815);--rev:light-dark(#fff2f5,#1a1115);--card:light-dark(#ffffff,#1a2220);--ink:light-dark(#121614,#ecf1ee);--mute:light-dark(#5b6560,#9ba7a1);--line:light-dark(#e3e7e4,#2a3430);--ok:#00a86b;--warn:#d99a00;--bad:#e0245e;--okbg:light-dark(#e3f7ee,#0f2a1f);--warnbg:light-dark(#fff5d6,#2a2310);--badbg:light-dark(#ffe0e8,#33121d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;overflow:hidden}
+button,select{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+.app{display:grid;grid-template-rows:auto auto minmax(0,1fr);height:100%}
+.top{display:flex;align-items:center;gap:14px;padding:10px max(16px,2vw);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.logo{font-weight:800;font-size:19px;letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
+.logo i{width:22px;height:22px;border-radius:6px;background:var(--ok);display:grid;place-items:center;color:#fff;font-style:normal;font-size:13px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto;align-items:center}
+.chips>span{font-size:13px;color:var(--mute);margin-right:4px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:4px 11px;font-size:13px;min-height:30px;white-space:nowrap}
+.chip small{color:var(--mute);font-size:12px}
+.dot{width:9px;height:9px;border-radius:50%;flex:none;background:var(--c)}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.tabs{display:none;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;background:none;min-height:44px;font-weight:600;color:var(--mute);border-bottom:2px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--ink)}
+.main{display:grid;grid-template-columns:220px minmax(0,1.1fr) minmax(370px,1fr);min-height:0}
+.side{background:var(--side);border-right:1px solid var(--line);padding:16px 12px;overflow:auto}
+.side h3{font-size:13px;color:var(--mute);font-weight:600;margin:0 0 8px}
+.side button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 10px;border-radius:8px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side button.on{background:var(--card);box-shadow:0 0 0 1px var(--line)}
+.side small{display:block;color:var(--mute);font-size:12px}
+.new{border:1px dashed var(--line)!important;margin-bottom:14px;text-align:center!important}
+.chat{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0}
+.thread{overflow:auto;padding:24px max(16px,3vw)}
+.msg{max-width:720px;margin:0 auto 22px}
+.who{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;margin-bottom:6px;flex-wrap:wrap}
+.who em{font-style:normal;font-weight:400;color:var(--mute)}
+.user .bub{background:var(--side);border:1px solid var(--line);border-radius:14px;padding:10px 14px;width:fit-content;max-width:100%;margin-left:auto}
+.user .who{justify-content:flex-end}
+.body p{margin:0 0 10px}
+code{font-family:ui-monospace,Consolas,monospace;font-size:13.5px;background:var(--side);border:1px solid var(--line);border-radius:5px;padding:0 4px;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--side);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:13px/1.55 ui-monospace,Consolas,monospace;margin:0 0 10px}
+.cl{border-radius:3px;transition:background .2s}
+.cl.f-bad{background:var(--badbg);text-decoration:underline wavy var(--bad);text-underline-offset:4px}
+.cl.f-warn{background:var(--warnbg);text-decoration:underline dotted var(--warn);text-underline-offset:4px}
+.cl.hl{outline:2px solid var(--ink);outline-offset:1px}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 12px;min-height:36px;font-size:13.5px;display:inline-flex;align-items:center;gap:7px}
+.btn:hover{border-color:var(--ink)}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.sm{min-height:32px;padding:4px 10px;font-size:13px}
+.tag{font-size:12px;border-radius:99px;padding:2px 9px;font-weight:600;white-space:nowrap}
+.t-ok{background:var(--okbg);color:var(--ok)}.t-warn{background:var(--warnbg);color:var(--warn)}.t-bad{background:var(--badbg);color:var(--bad)}.t-n{background:var(--side);color:var(--mute);border:1px solid var(--line)}
+.typing span{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--mute);margin-right:4px;animation:b 1s infinite}
+.typing span:nth-child(2){animation-delay:.15s}.typing span:nth-child(3){animation-delay:.3s}
+@keyframes b{50%{opacity:.2}}
+@media(prefers-reduced-motion:reduce){.typing span,.skel{animation:none}}
+.comp{border-top:1px solid var(--line);padding:10px max(16px,3vw) 12px}
+.cbar{max-width:720px;margin:0 auto 8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.cbar label{font-size:12.5px;color:var(--mute)}
+.sel{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:5px 8px;min-height:34px;font-size:14px;max-width:100%}
+.comp form{max-width:720px;margin:0 auto;display:flex;gap:8px;align-items:flex-end;border:1px solid var(--line);border-radius:14px;padding:8px 8px 8px 14px;background:var(--card)}
+.comp textarea{flex:1;border:0;background:none;resize:none;font-size:16px;line-height:1.5;font-family:inherit;color:inherit;outline:none;min-height:24px;max-height:120px}
+.cmd{max-width:720px;margin:6px auto 0;font-size:12px;color:var(--mute);overflow-wrap:anywhere}
+.rev{background:var(--rev);border-left:1px solid var(--line);overflow:auto;padding:20px max(16px,2vw) 28px}
+.rhead{margin-bottom:12px}
+.rhead h2{font-size:22px;line-height:1.2;letter-spacing:-.02em;margin:0;font-weight:800;text-wrap:balance}
+.rhead p{margin:4px 0 0;color:var(--mute);font-size:13.5px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.ptitle{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.ptitle b{font-size:14px}
+.slot{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}
+.slot:first-of-type{border-top:0}
+.slot .sel{width:100%}
+.x{border:0;background:none;width:32px;height:32px;border-radius:6px;color:var(--mute);font-size:18px}
+.x:hover{background:var(--side);color:var(--bad)}
+.pop{position:relative}
+.menu{position:absolute;right:0;top:calc(100% + 6px);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;z-index:5;min-width:230px;box-shadow:0 8px 24px rgb(0 0 0/.12)}
+.menu button{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:8px 10px;border-radius:6px;text-align:left;min-height:40px}
+.menu button:hover{background:var(--side)}
+.menu small{margin-left:auto;color:var(--mute)}
+.verdict{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.vtop{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.vtop b{font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1}
+.vtop span{color:var(--mute);font-size:13.5px}
+.grid{display:grid;gap:4px}
+.grow{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--n),46px);gap:4px;align-items:center}
+.grow .q{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:5px 8px;border-radius:6px;border:0;background:none;text-align:left}
+.grow .q:hover{background:var(--side)}
+.grow .h{font-size:11px;line-height:1.2;color:var(--mute);text-align:center;overflow:hidden}
+.cell{height:28px;border-radius:6px;display:grid;place-items:center;font-size:13px;font-weight:700;color:#fff}
+.c-ok{background:var(--ok)}.c-warn{background:var(--warn)}.c-bad{background:var(--bad)}.c-wait{background:var(--line)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:12px;overflow:hidden}
+.chead{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.chead strong{font-size:15px}
+.chead .sc{margin-left:auto;font-size:13px;color:var(--mute);white-space:nowrap}
+.cbody{padding:12px 14px}
+.cbody>p{margin:0 0 10px;font-size:14px}
+.iss{border:0;background:var(--side);border-radius:8px;padding:9px 11px;margin-bottom:6px;font-size:13.5px;width:100%;text-align:left;display:block;border-left:3px solid var(--k)}
+.iss b{font-weight:700;margin-right:6px}
+.iss q{display:block;color:var(--mute);font-size:12.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iss q::before,.iss q::after{content:""}
+details{font-size:12.5px;color:var(--mute);margin-top:8px}
+details summary{cursor:pointer;min-height:28px}
+details pre{font-size:12px;margin:6px 0 0;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.skel{height:12px;border-radius:6px;background:var(--line);margin:8px 0;animation:b 1.2s infinite}
+.cfoot{display:flex;gap:6px;padding:0 14px 12px;flex-wrap:wrap}
+.stale{font-size:12.5px;color:var(--warn);padding:0 14px 10px}
+.apply{position:sticky;bottom:0;margin-top:6px;padding-top:10px;background:linear-gradient(transparent,var(--rev) 30%)}
+.apply .btn{width:100%;justify-content:center;min-height:46px;font-size:15px;font-weight:700}
+.ov{position:fixed;inset:0;background:rgb(0 0 0/.35);display:grid;place-items:center;padding:16px;z-index:20}
+.dlg{background:var(--bg);border:1px solid var(--line);border-radius:16px;width:min(640px,100%);max-height:calc(100% - 32px);display:grid;grid-template-rows:auto minmax(0,1fr) auto;box-shadow:0 20px 60px rgb(0 0 0/.25)}
+.dlg header{padding:18px 20px 10px}
+.dlg h2{margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em}
+.dlg header p{margin:4px 0 0;color:var(--mute);font-size:13.5px}
+.dlg .in{overflow:auto;padding:4px 20px 16px}
+.dlg section{border-top:1px solid var(--line);padding:14px 0}
+.dlg h3{margin:0 0 4px;font-size:15px}
+.dlg .sub{margin:0 0 10px;color:var(--mute);font-size:13px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row .sel{flex:1 1 220px}
+.dslot{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0}
+.dslot label{display:flex;align-items:center;gap:5px;font-size:12.5px;color:var(--mute);white-space:nowrap;min-height:32px}
+.dslot input{accent-color:var(--ok);width:16px;height:16px}
+.warn{background:var(--warnbg);color:var(--ink);border-radius:8px;padding:8px 10px;font-size:13px;margin-top:8px}
+.dlg textarea{width:100%;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:10px;font:13.5px/1.55 ui-monospace,Consolas,monospace;color:inherit;min-height:120px;resize:vertical}
+.dlg footer{display:flex;gap:8px;padding:12px 20px;border-top:1px solid var(--line);flex-wrap:wrap}
+.dlg footer .sp{margin-right:auto}
+.empty{text-align:center;color:var(--mute);padding:30px 10px}
+.note{font-size:12px;color:var(--mute);margin-top:10px}
+@media(max-width:1100px){.main{grid-template-columns:minmax(0,1fr) minmax(350px,1fr)}.side{display:none}}
+@media(max-width:760px){.tabs{display:flex}.main{grid-template-columns:minmax(0,1fr)}.main>.chat,.main>.rev{display:none}.main[data-v=chat]>.chat{display:grid}.main[data-v=rev]>.rev{display:block;border-left:0}.chips>span{display:none}.chips{margin-left:0}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="logo"><i>✓</i>Consensus</div>
+    <div class="chips" id="chips"></div>
+    <button class="btn sm" id="setbtn">⚙ 모델 설정</button>
+  </header>
+  <nav class="tabs" role="tablist">
+    <button role="tab" id="tab-chat" aria-selected="true">메인 대화</button>
+    <button role="tab" id="tab-rev" aria-selected="false">검수판 <span id="tabn"></span></button>
+  </nav>
+  <div class="main" id="main" data-v="chat">
+    <aside class="side">
+      <button class="new">+ 새 대화</button>
+      <h3>최근 대화</h3>
+      <button class="on">핀테크 백엔드 1차 면접 예상질문<small>자료 2개 · 검수 2건 · 방금</small></button>
+      <button>사내 규정집에서 재택 규정 찾기<small>자료 1개 · 검수 3건 · 어제</small></button>
+      <button>데이터 엔지니어 면접 꼬리질문<small>자료 3개 · 검수 2건 · 12월 3일</small></button>
+      <button>API 문서에서 인증 방식 요약<small>자료 1개 · 검수 없음 · 11월 28일</small></button>
+    </aside>
+    <section class="chat">
+      <div class="thread" id="thread"></div>
+      <div class="comp">
+        <div class="cbar">
+          <label for="mm">메인 모델</label><select class="sel" id="mm"></select>
+          <span id="mew" class="row"><label for="me">노력</label><select class="sel" id="me"><option>low</option><option>medium</option><option selected>high</option><option>xhigh</option><option>max</option></select></span>
+        </div>
+        <div class="cbar" id="files"></div>
+        <form id="form"><label class="btn sm" for="fi" style="flex:none">+ 자료</label><input type="file" id="fi" multiple hidden><textarea id="q" rows="1" placeholder="메시지 보내기"></textarea><button class="btn pri" type="submit">보내기</button></form>
+        <div class="cmd mono" id="cmd"></div>
+      </div>
+    </section>
+    <section class="rev" id="rev"></section>
+  </div>
+</div>
+<div id="dlg"></div>
+<script>
+{
+// 실제 로컬 CLI 기준: claude 2.1.328, agy(agy models 결과), codex-cli 0.172.0
+const CLI={
+  claude:{n:'claude',ver:'2.1.328',c:'#d97757',models:[['claude-opus-5-5','Opus 5.5'],['claude-sonnet-5-5','Sonnet 5.5'],['claude-haiku-5-5','Haiku 5.5'],['claude-fable-5-2','Fable 5.2']]},
+  agy:{n:'agy',ver:'설치됨',c:'#2f6bff',models:[]},
+  codex:{n:'codex',ver:'0.172.0',c:'#8a63d2',models:[['','config.toml 기본 모델']]}
+};
+for(const [f,F,lv] of [['neon','Neon',['low','medium','high','xhigh']],['carbon','Carbon',['low','medium','high']],['hydrogen','Hydrogen',['low','medium','high','xhigh']]])for(const l of lv)CLI.agy.models.push([`gemini-4-${f}-${l}`,`Gemini 4 ${F} (${l==='xhigh'?'XHigh':l[0].toUpperCase()+l.slice(1)})`]);
+for(const [f,F] of [['opus','Opus'],['sonnet','Sonnet']])for(const l of ['low','medium','high'])CLI.agy.models.push([`claude-${f}-5-5-${l}`,`Claude ${F} 5.5 (${l[0].toUpperCase()+l.slice(1)})`]);
+const label=(cli,m)=>(CLI[cli].models.find(x=>x[0]===m)||[m,m||'기본 모델'])[1];
+const color=(cli,m)=>cli==='agy'&&m.startsWith('claude')?CLI.claude.c:CLI[cli].c;
+const vendor=(cli,m)=>cli==='codex'?'Codex':cli==='claude'||m.startsWith('claude')?'Claude':'Gemini';
+const short=(cli,m)=>{if(cli==='codex')return 'Codex';const l=label(cli,m).replace('Gemini 4 ','').replace('Claude ','').replace(' 5.5','');return l.replace(/\((\w+)\)/,(a,b)=>b==='XHigh'?'XH':b[0])};
+// 첨부 자료는 대화별 폴더(./sessions/<id>/files)에 두고 모든 CLI에 같은 폴더를 넘긴다
+const DIR='./sessions/7f3c9a/files';
+const cmdOf=(cli,m)=>cli==='agy'?`agy -p --model ${m} --add-dir ${DIR} --output-format json --json-schema review.schema.json "$PROMPT"`:cli==='codex'?`codex exec ${m?'-m '+m+' ':''}-C ${DIR} "$PROMPT"`:`claude -p --model ${m} --add-dir ${DIR} --output-format json --json-schema review.schema.json "$PROMPT"`;
+const esc=s=>String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const PROMPT0=`너는 다른 AI의 답변을 검수하는 리뷰어다.
+메인 모델이 본 것과 같은 첨부 자료가 작업 폴더에 있다. 반드시 직접 열어 대조하라.
+답변을 항목(claim) 단위로 나눠 각각 ok / warn / bad 로 판정하고,
+warn·bad 에는 이유와 자료 속 근거 위치(파일, 쪽)를 짧게 적어라.
+자료에 없는 내용을 자료에 있다고 쓴 것은 bad, 확인할 수 없는 일반 지식은 warn.
+자료에 있는데 답변이 빠뜨린 중요한 항목은 claim 없이 "누락"으로 적어라.
+출력은 review.schema.json 형식의 JSON 하나만.`;
+const DEF={main:{cli:'claude',model:'claude-opus-5-5',effort:'high'},slots:[{id:'r1',cli:'agy',model:'gemini-4-neon-high'},{id:'r2',cli:'codex',model:''}],quick:'r1',prompt:PROMPT0,timeout:'120'};
+const S=Object.assign({target:'m2',res:{},msgs:[],menu:false,n:2,D:null},JSON.parse(JSON.stringify(DEF)));
+try{const sv=JSON.parse(localStorage.getItem('consensus.settings')||'null');if(sv&&sv.main&&Array.isArray(sv.slots)){Object.assign(S,sv);S.n=S.slots.length+5}}catch(e){}
+const save=()=>{try{localStorage.setItem('consensus.settings',JSON.stringify({main:S.main,slots:S.slots,quick:S.quick,prompt:S.prompt,timeout:S.timeout}))}catch(e){}};
+const mainCmd=m=>m.cli==='claude'?`claude -p --model ${m.model} --effort ${m.effort} --resume 7f3c9a… --output-format stream-json --verbose "$MSG"`:m.cli==='agy'?`agy -p --model ${m.model} --conversation 7f3c9a… --output-format stream-json "$MSG"`:`codex exec ${m.model?'-m '+m.model+' ':''}"$MSG"`;
+const quickSlot=()=>S.slots.find(s=>s.id===S.quick)||S.slots[0];
+const sameAsMain=s=>s.cli===S.main.cli&&s.model===S.main.model;
+const CL={
+  m2:{c1:'Kafka 컨슈머 중복 처리와 멱등 키',c2:'공고의 "Go 마이그레이션 우대" 관련 경험',c3:'정산 테이블 파티셔닝·인덱스 전략',c4:'이력서의 "TPS 3배 개선" 병목',c5:'REPEATABLE READ에서 팬텀 리드가 항상 생기는 이유'},
+  m4:{c1:'Kafka 컨슈머 중복 처리와 멱등 키',c2:'우대사항 AWS 운영 경험과 장애 대응',c3:'정산 테이블 파티셔닝·인덱스 전략',c4:'"응답시간 40% 단축"의 병목',c5:'InnoDB가 팬텀 리드를 막는 방법',c6:'Spring Batch 청크·재시작 전략'}
+};
+// 예시 검수 결과: 검수자 순서대로 배정
+const CANNED=[
+  {v:'warn',s:58,t:'16.4초',sum:'질문 대부분은 자료와 맞지만, 공고에 없는 내용을 근거로 한 질문과 이력서 숫자를 틀리게 옮긴 질문이 있습니다.',iss:[{c:'c2',k:'bad',t:'채용공고 PDF 2쪽 우대사항은 "AWS 운영 경험, 대용량 트래픽 처리 경험"입니다. Go 관련 문구는 공고 어디에도 없습니다.'},{c:'c4',k:'warn',t:'이력서 3쪽에는 "정산 API 응답시간 40% 단축"으로 적혀 있습니다. TPS 3배는 이력서에 없는 숫자입니다.'},{c:null,k:'warn',t:'누락: 공고 필수요건의 Spring Batch에 대한 질문이 없습니다.'}]},
+  {v:'warn',s:64,t:'22.9초',sum:'자료 대조는 대체로 맞습니다. 다만 질문 하나는 기술적 전제가 틀렸습니다.',iss:[{c:'c5',k:'bad',t:'InnoDB의 REPEATABLE READ는 MVCC와 넥스트키 락으로 대부분의 팬텀 리드를 막습니다. "항상 발생한다"는 전제가 틀린 질문입니다.'},{c:'c2',k:'bad',t:'첨부된 공고에서 "Go"를 찾을 수 없습니다.'}]},
+  {v:'bad',s:45,t:'11.2초',sum:'자료에 없는 내용을 사실처럼 쓴 질문이 있어 그대로 준비하면 위험합니다.',iss:[{c:'c2',k:'bad',t:'공고 원문에 없는 우대사항입니다.'},{c:'c5',k:'bad',t:'MySQL 기본 격리 수준에 대한 설명이 틀렸습니다.'}]},
+  {v:'warn',s:61,t:'18.0초',sum:'질문 구성은 좋지만 자료와 어긋난 부분이 있습니다.',iss:[{c:'c2',k:'bad',t:'Go 마이그레이션은 공고·이력서 어디에도 없습니다.'},{c:'c4',k:'warn',t:'이력서의 실제 수치(응답시간 40%)로 바꿔야 합니다.'}]}
+];
+const GEN={v:'ok',s:88,t:'8.1초',sum:'첨부 자료와 어긋나는 내용을 찾지 못했습니다.',iss:[]};
+S.files=['채용공고_핀테크_백엔드.pdf','이력서_2026.pdf'];
+S.msgs=[
+  {id:'m1',r:'user',files:['채용공고_핀테크_백엔드.pdf','이력서_2026.pdf'],h:'첨부한 채용공고랑 내 이력서 보고 1차 기술면접 예상질문 뽑아줘. 꼬리질문 나올 만한 걸로.'},
+  {id:'m2',r:'claude',cli:'claude',model:'claude-opus-5-5',h:`<p>공고의 필수 요건(Kotlin·Spring Boot, MySQL, Kafka)과 이력서의 결제 정산 프로젝트를 기준으로 뽑았습니다.</p><ol><li><span class="cl" data-c="c1">결제 정산 배치에서 Kafka 컨슈머가 같은 메시지를 두 번 처리하는 걸 어떻게 막았나요? 멱등 키는 어디에 저장했나요?</span></li><li><span class="cl" data-c="c2">공고에 "Go 마이그레이션 경험 우대"라고 되어 있는데, 서비스를 Go로 옮겨 본 경험이나 옮길 때 예상되는 문제를 말해 보세요.</span></li><li><span class="cl" data-c="c3">정산 테이블이 월 수천만 건씩 쌓일 때 MySQL 파티셔닝과 인덱스 전략을 어떻게 가져갔나요?</span></li><li><span class="cl" data-c="c4">이력서에 적힌 "TPS 3배 개선"은 어떤 병목을 찾아서 해결한 건가요?</span></li><li><span class="cl" data-c="c5">REPEATABLE READ 격리 수준에서 팬텀 리드가 항상 발생하는 이유를 설명하고, 정산 로직에서 어떻게 대응했는지 말해 보세요.</span></li></ol>`}
+];
+const REVISED=`<p>검수 의견대로 자료와 어긋난 질문을 고치고, 빠진 필수 요건 질문을 더했습니다.</p><ol><li><span class="cl" data-c="c1">결제 정산 배치에서 Kafka 컨슈머가 같은 메시지를 두 번 처리하는 걸 어떻게 막았나요? 멱등 키는 어디에 저장했나요?</span></li><li><span class="cl" data-c="c2">우대사항에 AWS 운영 경험이 있습니다. 정산 배치를 어떤 인프라에서 운영했고, 장애가 났을 때 어떻게 대응했나요?</span> (이전 버전의 "Go 마이그레이션 우대"는 공고에 없는 내용이라 뺐습니다.)</li><li><span class="cl" data-c="c3">정산 테이블이 월 수천만 건씩 쌓일 때 MySQL 파티셔닝과 인덱스 전략을 어떻게 가져갔나요?</span></li><li><span class="cl" data-c="c4">이력서의 "정산 API 응답시간 40% 단축"은 어떤 병목을 찾아서 해결한 건가요?</span></li><li><span class="cl" data-c="c5">InnoDB의 REPEATABLE READ가 팬텀 리드를 어떻게 막는지, 그래도 문제가 생길 수 있는 경우는 언제인지 설명해 보세요.</span></li><li><span class="cl" data-c="c6">공고 필수 요건의 Spring Batch에서 청크 크기는 어떻게 정했고, 실패한 Job은 어떻게 재시작했나요?</span></li></ol>`;
+const $=id=>document.getElementById(id);
+const slot=id=>S.slots.find(s=>s.id===id);
+const done=mid=>{const r=S.res[mid]||{};return S.slots.filter(s=>r[s.id]&&!r[s.id].load)};
+const flags=mid=>{const f={},r=S.res[mid]||{};for(const s of done(mid))for(const i of r[s.id].iss){if(f[i.c]!=='bad')f[i.c]=i.k}return f};
+const badge=v=>({ok:['t-ok','동의'],warn:['t-warn','부분 동의'],bad:['t-bad','반대']}[v]);
+const opts=(cli,cur)=>CLI[cli].models.map(([v,l])=>`<option value="${v}"${v===cur?' selected':''}>${esc(l)}</option>`).join('');
+const allOpts=(cur,cli)=>Object.keys(CLI).map(k=>`<optgroup label="${k} CLI">${CLI[k].models.map(([v,l])=>`<option value="${k}|${v}"${k===cli&&v===cur?' selected':''}>${esc(l)}</option>`).join('')}</optgroup>`).join('');
+function chips(){
+  $('chips').innerHTML='<span>백그라운드 CLI</span>'+Object.keys(CLI).map(k=>`<span class="chip" style="--c:var(--ok)"><i class="dot"></i><b class="mono">${k}</b><small>${CLI[k].ver}</small></span>`).join('');
+}
+function comp(){
+  $('files').innerHTML=S.files.length?'<label>이 대화의 자료 (메인·검수 모두 같은 파일을 봅니다)</label>'+S.files.map((f,i)=>`<span class="chip">${esc(f)}<button class="x" style="width:24px;height:24px;font-size:15px" data-rf="${i}" aria-label="자료 빼기">×</button></span>`).join(''):'';
+  $('mm').innerHTML=allOpts(S.main.model,S.main.cli);$('me').value=S.main.effort;
+  $('mew').style.display=S.main.cli==='claude'?'':'none';
+  $('cmd').textContent=mainCmd(S.main);
+}
+function chat(){
+  const qs=quickSlot();
+  $('thread').innerHTML=S.msgs.map(m=>{
+    if(m.r==='user')return `<div class="msg user"><div class="who">나</div><div class="bub">${m.files&&m.files.length?`<div class="row" style="margin-bottom:6px">${m.files.map(f=>`<span class="tag t-n">${esc(f)}</span>`).join("")}</div>`:""}${m.h}</div></div>`;
+    const who=`<div class="who" style="--c:${color(m.cli,m.model)}"><i class="dot"></i>${vendor(m.cli,m.model)} <em>${esc(label(m.cli,m.model))} · <span class="mono">${m.cli}</span></em>`;
+    if(m.typing)return `<div class="msg">${who}</div><div class="typing"><span></span><span></span><span></span></div></div>`;
+    const d=done(m.id);
+    const st=d.length?`<em>· ${d.length}명 검수 완료</em>`:'';
+    const rv=m.rev?`<span class="tag t-ok">검수 반영본</span>`:'';
+    const qb=qs?`<button class="btn pri" data-send="quick" data-m="${m.id}"><i class="dot" style="--c:${color(qs.cli,qs.model)}"></i>${vendor(qs.cli,qs.model)}에게 검수 <small style="opacity:.7">${esc(short(qs.cli,qs.model))}</small></button>`:'';
+    return `<div class="msg" id="msg-${m.id}">${who} ${rv}${st}</div><div class="body">${m.h}</div><div class="acts">${qb}<button class="btn" data-send="all" data-m="${m.id}"${S.slots.length?'':' disabled'}>검수 패널 전체 (${S.slots.length})</button>${S.target===m.id?'<span class="tag t-ok">검수판에 표시 중</span>':''}</div></div>`;
+  }).join('');
+  const f=flags(S.target);
+  document.querySelectorAll(`#msg-${S.target} .cl`).forEach(el=>{const k=f[el.dataset.c];if(k)el.classList.add('f-'+k)});
+}
+function rev(){
+  const mid=S.target,r=S.res[mid]||{};
+  const msg=S.msgs.find(m=>m.id===mid);
+  const idx=S.msgs.filter(m=>m.r==='claude'&&!m.typing).indexOf(msg)+1;
+  const ran=S.slots.filter(s=>r[s.id]);
+  let h=`<div class="rhead"><h2>${ran.length?summary(mid):'아직 검수 전입니다'}</h2><p>검수 대상: 메인 답변 #${idx}${msg&&msg.rev?' (반영본)':''} · 같은 자료 ${S.files.length}개로 대조: ${S.files.map(esc).join(', ')||'없음'}</p></div>`;
+  h+=`<div class="panel"><div class="ptitle"><b>검수 패널</b><div class="pop"><button class="btn sm" id="addbtn" aria-expanded="${S.menu}">+ 검수자 추가</button>${S.menu?`<div class="menu">${Object.keys(CLI).map(k=>`<button data-add="${k}"><i class="dot" style="--c:${CLI[k].c}"></i><span class="mono">${k}</span><small>${k==='agy'?'Gemini·Claude':k==='codex'?'GPT 계열':'Claude'}</small></button>`).join('')}</div>`:''}</div></div>`;
+  h+=S.slots.map(s=>`<div class="slot"><i class="dot" style="--c:${color(s.cli,s.model)}"></i><span class="tag t-n mono">${s.cli}</span><select class="sel" data-slot="${s.id}" aria-label="검수 모델">${allOpts(s.model,s.cli)}</select><button class="x" data-rm="${s.id}" aria-label="검수자 빼기">×</button></div>${sameAsMain(s)?'<div class="warn">메인 모델과 같은 모델입니다. 자기 답을 검수하게 됩니다.</div>':''}`).join('')||'<div class="note">검수자가 없습니다. 하나 이상 추가하세요.</div>';
+  h+=`<div class="acts"><button class="btn sm pri" data-send="all" data-m="${mid}">이 답변을 패널 전체로 검수</button></div></div>`;
+  if(!ran.length){$('rev').innerHTML=h+`<div class="empty">왼쪽 Claude 답변에서 <b>Gemini에게 검수</b>를 누르면<br>여기에 결과가 나란히 쌓입니다.</div>`;$('tabn').textContent='';return}
+  const cl=CL[mid]||{},cks=Object.keys(cl);
+  h+=`<div class="verdict">${tally(mid)}`;
+  if(cks.length){
+    h+=`<div class="grid" style="--n:${ran.length}"><div class="grow"><div class="h" style="text-align:left;padding-left:8px">항목별 판정</div>${ran.map(s=>`<div class="h">${esc(short(r[s.id].cli,r[s.id].model))}</div>`).join('')}</div>`;
+    h+=cks.map((c,i)=>`<div class="grow"><button class="q" data-hl="${c}">${i+1}. ${esc(cl[c])}</button>${ran.map(s=>{const x=r[s.id];if(x.load)return '<div class="cell c-wait"></div>';const is=x.iss.find(y=>y.c===c);const v=is?is.k:'ok';return `<div class="cell c-${v}">${v==='ok'?'✓':v==='bad'?'✕':'!'}</div>`}).join('')}</div>`).join('')+'</div>';
+  }
+  h+='</div>';
+  h+=ran.map(s=>{
+    const x=r[s.id],nm=`${vendor(x.cli,x.model)} · ${esc(label(x.cli,x.model))}`;
+    const hd=`<div class="chead" style="--c:${color(x.cli,x.model)}"><i class="dot"></i><strong>${nm}</strong><span class="tag t-n mono">${x.cli}</span>`;
+    if(x.load)return `<div class="card">${hd}<span class="sc">백그라운드 실행 중…</span></div><div class="cbody"><div class="skel" style="width:90%"></div><div class="skel" style="width:70%"></div><details open><summary>실행 명령</summary><pre>${esc(cmdOf(x.cli,x.model))}</pre></details></div></div>`;
+    const [bc,bt]=badge(x.v);
+    const stale=s.cli!==x.cli||s.model!==x.model;
+    return `<div class="card">${hd}<span class="tag ${bc}">${bt}</span><span class="sc">신뢰도 ${x.s} · ${x.t}</span></div><div class="cbody"><p>${esc(x.sum)}</p>${x.iss.map(i=>`<button class="iss" data-hl="${i.c}" style="--k:var(--${i.k})"><b>${i.k==='bad'?'오류':'보완'}</b>${esc(i.t)}<q>${esc(cl[i.c]||'')}</q></button>`).join('')}<details><summary>실행 명령</summary><pre>${esc(cmdOf(x.cli,x.model))}</pre></details></div>${stale?`<div class="stale">모델을 ${esc(label(s.cli,s.model))}(으)로 바꿨습니다. 다시 검수하면 결과가 갱신됩니다.</div>`:''}<div class="cfoot"><button class="btn sm${stale?' pri':''}" data-re="${s.id}">다시 검수</button><button class="btn sm" data-ask="${s.id}">이 검수자에게 더 묻기</button></div></div>`;
+  }).join('');
+  const d=done(mid),n=d.reduce((a,s)=>a+r[s.id].iss.length,0);
+  if(d.length&&n&&!(msg&&msg.rev))h+=`<div class="apply"><button class="btn pri" id="apply">검수 의견 ${n}건을 메인(${esc(short(S.main.cli,S.main.model))})에게 반영 요청</button></div>`;
+  h+='<p class="note">예시 검수 결과입니다. 실제 버전에서는 각 CLI를 백그라운드로 실행해 받은 JSON으로 채웁니다.</p>';
+  $('rev').innerHTML=h;
+  $('tabn').textContent=`(${d.length})`;
+}
+function summary(mid){
+  const r=S.res[mid],d=done(mid),f=flags(mid);
+  if(!d.length)return '검수 진행 중';
+  const bad=Object.keys(f).filter(c=>f[c]==='bad');
+  if(!bad.length)return Object.keys(f).length?'큰 오류 없음, 보완점 있음':'모든 검수자가 동의했습니다';
+  const c=bad[0],cnt=d.filter(s=>r[s.id].iss.some(i=>i.c===c&&i.k==='bad')).length;
+  return `${Object.keys(CL[mid]||{}).indexOf(c)+1}번 항목, 검수자 ${d.length}명 중 ${cnt}명이 오류로 지적`;
+}
+function tally(mid){
+  const r=S.res[mid],d=done(mid);
+  const avg=d.length?Math.round(d.reduce((a,s)=>a+r[s.id].s,0)/d.length):'–';
+  const c={ok:0,warn:0,bad:0};d.forEach(s=>c[r[s.id].v]++);
+  return `<div class="vtop"><b>${avg}</b><span>평균 신뢰도</span><span class="tag t-ok">동의 ${c.ok}</span><span class="tag t-warn">부분 동의 ${c.warn}</span><span class="tag t-bad">반대 ${c.bad}</span></div>`;
+}
+function draw(){chips();comp();chat();rev()}
+function run(sid,mid){
+  const s=slot(sid);if(!s)return;
+  S.res[mid]=S.res[mid]||{};S.res[mid][sid]={load:true,cli:s.cli,model:s.model};S.target=mid;draw();
+  const i=S.slots.indexOf(s);
+  setTimeout(()=>{if(!S.res[mid][sid])return;S.res[mid][sid]=Object.assign({cli:s.cli,model:s.model},CL[mid]&&mid==='m2'?CANNED[i%CANNED.length]:GEN);draw()},900+Math.random()*1200);
+}
+function addSlot(cli){const id='r'+(++S.n);S.slots.push({id,cli,model:CLI[cli].models[cli==='agy'?8:0][0]});return id}
+function view(v){$('main').dataset.v=v;$('tab-chat').setAttribute('aria-selected',v==='chat');$('tab-rev').setAttribute('aria-selected',v==='rev')}
+const scrollEnd=()=>{const t=$('thread');t.scrollTop=t.scrollHeight};
+function claude(html,extra){
+  const id='m'+(S.msgs.length+1);
+  S.msgs.push({id,r:'claude',typing:true,cli:S.main.cli,model:S.main.model});draw();scrollEnd();
+  setTimeout(()=>{const m=S.msgs.find(x=>x.id===id);delete m.typing;m.h=html;Object.assign(m,extra||{});draw();scrollEnd()},1100);
+  return id;
+}
+// ---- 설정 대화상자: 초안(D)에서 고치고 저장할 때만 반영
+function dlg(){
+  const D=S.D;if(!D){$('dlg').innerHTML='';return}
+  const clash=D.slots.filter(s=>s.cli===D.main.cli&&s.model===D.main.model);
+  $('dlg').innerHTML=`<div class="ov" id="ov"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt"><header><h2 id="dt">모델 설정</h2><p>대화할 메인 모델과, 답변을 검수할 모델들을 정합니다. 이 브라우저에 저장됩니다.</p></header><div class="in">
+  <section><h3>메인 대화 모델</h3><p class="sub">왼쪽 대화창에서 답변을 만드는 모델입니다. 대화 중에도 입력창 위에서 바꿀 수 있습니다.</p>
+  <div class="row"><select class="sel" id="d-main" aria-label="메인 모델">${allOpts(D.main.model,D.main.cli)}</select>${D.main.cli==='claude'?`<label for="d-eff" class="sub" style="margin:0">노력</label><select class="sel" id="d-eff" style="flex:0 0 auto">${['low','medium','high','xhigh','max'].map(x=>`<option${x===D.main.effort?' selected':''}>${x}</option>`).join('')}</select>`:''}</div>
+  <details><summary>실행 명령 미리보기</summary><pre>${esc(mainCmd(D.main))}</pre></details></section>
+  <section><h3>기본 검수 패널</h3><p class="sub">"패널 전체 검수"에 들어갈 모델들입니다. <b>빠른 검수</b>로 고른 하나는 답변마다 붙는 첫 번째 버튼이 됩니다.</p>
+  ${D.slots.map(s=>`<div class="dslot"><label><input type="radio" name="quick" value="${s.id}"${s.id===D.quick?' checked':''}>빠른 검수</label><span class="tag t-n mono">${s.cli}</span><select class="sel" data-dslot="${s.id}" aria-label="검수 모델">${allOpts(s.model,s.cli)}</select><button class="x" data-drm="${s.id}" aria-label="빼기">×</button></div>`).join('')||'<p class="sub">검수자가 없습니다.</p>'}
+  ${clash.length?'<div class="warn">메인과 같은 모델이 검수 패널에 있습니다. 같은 모델은 같은 실수를 놓치기 쉬우니 다른 모델을 권합니다.</div>':''}
+  <div class="row" style="margin-top:10px">${Object.keys(CLI).map(k=>`<button class="btn sm" data-dadd="${k}"><i class="dot" style="--c:${CLI[k].c}"></i>+ <span class="mono">${k}</span></button>`).join('')}</div></section>
+  <section><h3>검수 지시문</h3><p class="sub">모든 검수 모델에게 답변과 함께 보내는 지시문입니다.</p><textarea id="d-prompt" aria-label="검수 지시문">${esc(D.prompt)}</textarea>
+  <div class="row" style="margin-top:10px"><label for="d-to" class="sub" style="margin:0">검수 제한 시간</label><select class="sel" id="d-to" style="flex:0 0 auto">${[['60','60초'],['120','2분'],['300','5분'],['0','제한 없음']].map(([v,l])=>`<option value="${v}"${v===D.timeout?' selected':''}>${l}</option>`).join('')}</select></div></section>
+  </div><footer><button class="btn sp" id="d-reset">기본값으로</button><button class="btn" id="d-cancel">취소</button><button class="btn pri" id="d-save">저장</button></footer></div></div>`;
+}
+const openSet=()=>{S.D=JSON.parse(JSON.stringify({main:S.main,slots:S.slots,quick:S.quick,prompt:S.prompt,timeout:S.timeout}));dlg();$('d-save').focus()};
+document.addEventListener('input',e=>{if(e.target.id==='d-prompt'&&S.D)S.D.prompt=e.target.value});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.D){S.D=null;dlg()}});
+document.addEventListener('change',e=>{
+  const t=e.target,D=S.D;
+  if(D){
+    if(t.id==='d-main'){const [cli,m]=t.value.split('|');Object.assign(D.main,{cli,model:m});dlg();return}
+    if(t.id==='d-eff'){D.main.effort=t.value;dlg();return}
+    if(t.id==='d-to'){D.timeout=t.value;return}
+    if(t.name==='quick'){D.quick=t.value;return}
+    if(t.dataset.dslot){const [cli,m]=t.value.split('|');Object.assign(D.slots.find(s=>s.id===t.dataset.dslot),{cli,model:m});dlg();return}
+  }
+  if(t.dataset.slot){const [cli,m]=t.value.split('|');Object.assign(slot(t.dataset.slot),{cli,model:m});save();draw();return}
+  if(t.id==='mm'){const [cli,m]=t.value.split('|');Object.assign(S.main,{cli,model:m});save();draw();return}
+  if(t.id==='me'){S.main.effort=t.value;save();comp()}
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(S.D){
+    if(e.target.id==='ov'||(b&&b.id==='d-cancel')){S.D=null;dlg();return}
+    if(!b)return;
+    if(b.id==='d-save'){const D=S.D;Object.assign(S,{main:D.main,slots:D.slots,quick:D.quick,prompt:D.prompt,timeout:D.timeout});S.D=null;save();dlg();draw();return}
+    if(b.id==='d-reset'){const keep=S.n;S.D=JSON.parse(JSON.stringify({main:DEF.main,slots:DEF.slots,quick:DEF.quick,prompt:DEF.prompt,timeout:DEF.timeout}));S.n=Math.max(keep,2);dlg();return}
+    if(b.dataset.dadd){const k=b.dataset.dadd;const id='r'+(++S.n);S.D.slots.push({id,cli:k,model:CLI[k].models[k==='agy'?8:0][0]});if(S.D.slots.length===1)S.D.quick=id;dlg();return}
+    if(b.dataset.drm){S.D.slots=S.D.slots.filter(s=>s.id!==b.dataset.drm);if(S.D.quick===b.dataset.drm)S.D.quick=(S.D.slots[0]||{}).id;dlg();return}
+    return;
+  }
+  if(S.menu&&!(b&&b.closest('.pop'))){S.menu=false;rev()}
+  if(!b)return;
+  if(b.id==='setbtn'){openSet();return}
+  if(b.dataset.rf){S.files.splice(+b.dataset.rf,1);S.newFiles=(S.newFiles||[]).filter(f=>S.files.includes(f));comp();rev();return}
+  if(b.dataset.send){const mid=b.dataset.m;const qs=quickSlot();const ids=b.dataset.send==='quick'?(qs?[qs.id]:[]):S.slots.map(s=>s.id);ids.forEach(id=>run(id,mid));if(innerWidth<=760)view('rev');return}
+  if(b.id==='addbtn'){S.menu=!S.menu;rev();return}
+  if(b.dataset.add){S.menu=false;const id=addSlot(b.dataset.add);save();run(id,S.target);return}
+  if(b.dataset.rm){S.slots=S.slots.filter(s=>s.id!==b.dataset.rm);if(S.quick===b.dataset.rm)S.quick=(S.slots[0]||{}).id;for(const k in S.res)delete S.res[k][b.dataset.rm];save();draw();return}
+  if(b.dataset.re){run(b.dataset.re,S.target);return}
+  if(b.dataset.ask){const s=slot(b.dataset.ask);$('q').value=`@${short(s.cli,s.model)} 지적한 내용의 근거 문서를 알려줘`;$('q').focus();if(innerWidth<=760)view('chat');return}
+  if(b.dataset.hl){if(innerWidth<=760)view('chat');const el=document.querySelector(`#msg-${S.target} .cl[data-c="${b.dataset.hl}"]`);if(el){document.querySelectorAll('.cl.hl').forEach(x=>x.classList.remove('hl'));el.classList.add('hl');el.scrollIntoView({block:'center',behavior:'smooth'});setTimeout(()=>el.classList.remove('hl'),1800)}return}
+  if(b.id==='apply'){const names=done(S.target).map(s=>short(s.cli,s.model)).join('·');S.msgs.push({id:'m'+(S.msgs.length+1),r:'user',h:`검수 결과(${esc(names)})를 반영해서 답변을 고쳐줘.`});const id=claude(REVISED,{rev:true});S.target=id;if(innerWidth<=760)view('chat');draw();return}
+  if(b.id==='tab-chat')view('chat');
+  if(b.id==='tab-rev')view('rev');
+});
+$('fi').addEventListener('change',e=>{const ns=[...e.target.files].map(f=>f.name).filter(n=>!S.files.includes(n));S.files.push(...ns);S.newFiles=[...(S.newFiles||[]),...ns];e.target.value='';comp();rev()});
+$('form').addEventListener('submit',e=>{
+  e.preventDefault();const v=$('q').value.trim();if(!v)return;
+  S.msgs.push({id:'m'+(S.msgs.length+1),r:'user',files:S.newFiles||[],h:esc(v)});S.newFiles=[];$('q').value='';
+  claude(`<p>(목업 응답) "${esc(v.slice(0,40))}${v.length>40?'…':''}"에 대한 ${esc(label(S.main.cli,S.main.model))}의 답변이 여기에 표시됩니다. 아래 버튼으로 바로 다른 CLI에게 검수를 맡길 수 있습니다.</p>`);
+});
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('form').requestSubmit()}});
+S.res.m2={r1:Object.assign({cli:'agy',model:'gemini-4-neon-high'},CANNED[0]),r2:Object.assign({cli:'codex',model:''},CANNED[1])};
+draw();
+}
+</script>
+</body>
+</html>

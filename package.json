@@ -1,0 +1,12 @@
+{
+  "name": "consensus",
+  "version": "0.1.0",
+  "private": true,
+  "description": "메인 LLM 답변을 다른 LLM CLI(claude, agy, codex)로 교차 검수하는 로컬 웹앱",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js --open",
+    "serve": "node server.js"
+  },
+  "engines": { "node": ">=20" }
+}
